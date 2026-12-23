@@ -28,7 +28,8 @@ class Config:
     BASE_DIR = BASE_DIR
     INSTANCE_DIR = BASE_DIR / "instance"
     DATA_DIR = BASE_DIR / "data"
-    DATABASE = os.getenv("DATABASE_PATH", str(BASE_DIR / "instance" / "interviewiq.db"))
+    # DATABASE_URL (a Postgres address) keeps data across restarts; without it a local SQLite file is used
+    DATABASE = os.getenv("DATABASE_URL") or os.getenv("DATABASE_PATH", str(BASE_DIR / "instance" / "interviewiq.db"))
     UPLOAD_DIR = BASE_DIR / "instance" / "uploads"
     SECRET_KEY = _secret_key()
     SESSION_COOKIE_HTTPONLY = True
