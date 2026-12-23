@@ -1,6 +1,8 @@
 """Small NLP helpers shared by evaluator, RAG and speech analysis."""
 from __future__ import annotations
 
+from datetime import datetime, timedelta
+
 import re
 
 STOP = set(
@@ -37,3 +39,14 @@ def sentences(text: str) -> list[str]:
 
 def word_count(text: str) -> int:
     return len(tokenize(text))
+
+
+def local_time(value: str | None) -> str:
+    """The database stores UTC. Show it in India time (UTC+05:30, no daylight saving)."""
+    if not value:
+        return ""
+    try:
+        utc = datetime.fromisoformat(value.replace("T", " ")[:19])
+    except ValueError:
+        return value[:16]
+    return (utc + timedelta(hours=5, minutes=30)).strftime("%Y-%m-%d %H:%M")
