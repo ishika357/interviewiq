@@ -10,6 +10,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from db import get_db
 from services import analytics, coding, orchestrator, report as report_pdf
 from services.knowledge import DIFFICULTIES, ROLES, TOPIC_LABELS, load_coding_problems
+from services.textutil import local_time
 from .auth_utils import clear_failures, current_user, login_required, record_failure, too_many_attempts
 
 bp = Blueprint("web", __name__)
@@ -25,7 +26,7 @@ def score_class(v):
 
 @bp.app_template_filter("pretty_dt")
 def pretty_dt(v):
-    return (v or "")[:16].replace("T", " ")
+    return local_time(v)
 
 
 @bp.app_template_filter("tojson_safe")
