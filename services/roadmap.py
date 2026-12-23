@@ -21,7 +21,7 @@ def topic_stats(turns: list[dict]) -> dict[str, dict]:
         ev = t.get("eval") or {}
         for m in (ev.get("rubric") or {}).get("missing", []):
             s["missing"][m] = s["missing"].get(m, 0) + 1
-        s["questions"].append({"question": t["question"], "score": t["overall"], "missing": list((ev.get("rubric") or {}).get("missing", []))})
+        s["questions"].append({"question": t["question"], "reference": t.get("reference") or "", "score": t["overall"], "missing": list((ev.get("rubric") or {}).get("missing", []))})
     for s in stats.values():
         s["avg"] = round(sum(s["scores"]) / len(s["scores"]), 1)
     return stats
@@ -48,7 +48,7 @@ def build_roadmap(turns: list[dict], previous_topic_avgs: dict[str, float], kb, 
         s = stats[info["topic"]]
         tasks, resources, seen = [], [], set()
         for q in sorted(s["questions"], key=lambda q: q["score"])[:2]:
-            hits = kb.search(q["question"], k=1)  # the KB section that actually answers the weak question
+            hits = kb.search(f"{q['question']} {q['reference']}", k=1)  # match on the model answer too, not only the question
             focus = ", ".join(q["missing"][:4])
             if hits and hits[0]["section"] not in seen:
                 h = hits[0]
