@@ -50,8 +50,7 @@
         <button type="button" class="btn btn-primary" id="testBtn">{{ icon('video') }} Test devices</button>
         <div class="status-line"><span class="dot" id="camDot"></span><span id="camTxt">Camera: not tested</span></div>
         <div class="status-line"><span class="dot" id="micDot"></span><span id="micTxt">Microphone: not tested</span></div>
-        <div><div class="small muted" style="margin-bottom:6px">Speak to see your mic level</div><div class="level" aria-hidden="true"><i id="lvl"></i></div></div>
-        <div class="banner info">{{ icon('mic') }} Speech transcription: <strong>{{ 'Whisper is ready' if whisper_ok else 'Whisper is not installed on this server, so you will type your answers' }}</strong>.</div>
+        <div><div class="small muted" style="margin-bottom:6px">Speak to see your mic level</div><div class="level" aria-hidden="true"><i id="lvl"></i></div></div>         <div class="banner info">{{ icon('mic') }} Speech transcription: <strong>{{ 'Whisper is ready' if whisper_ok else 'You can speak your answers in Google Chrome, or type them' }}</strong>.</div> 
         <p class="small muted">Camera is only a preview for you. It is never recorded or analysed. You can continue without devices and type answers.</p>
       </div>
     </div>
