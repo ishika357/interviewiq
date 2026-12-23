@@ -116,7 +116,8 @@
 
   /* ---------- browser speech recognition (no server model needed) ---------- */
   function listen() {
-    const before = el.ans.value;
+    const before = el.ans.value.trim();           // keep what is already in the box and add to it
+    const beforeSource = before ? answerSource : null, beforeDuration = before ? audioDuration : 0;
     let finalText = '', liveText = '', failed = '';
     rec = new SR();
     rec.lang = 'en-IN'; rec.continuous = true; rec.interimResults = true;
@@ -124,7 +125,7 @@
     const heard = () => (finalText + ' ' + session).replace(/\s+/g, ' ').trim();
     rec.onresult = e => {
       session = Array.from(e.results).map(r => r[0].transcript).join(' ');
-      liveText = heard(); el.ans.value = liveText;
+      liveText = heard(); el.ans.value = (before + ' ' + liveText).trim();
     };
     rec.onerror = e => {
       if (e.error === 'no-speech') return;            // silence: onend restarts
@@ -138,7 +139,11 @@
       if (listening) { try { rec.start(); return; } catch (e) { listening = false; } } // Chrome stops after a pause
       rec = null; stopUI(); lock(false);
       if (!liveText) { el.ans.value = before; note(esc(failed || 'No speech was detected.') + ' Try again or type your answer.', 'err'); return; }
-      el.ans.value = liveText; answerSource = 'audio'; audioDuration = recSeconds || (Date.now() - recStart) / 1000;
+      el.ans.value = (before + ' ' + liveText).trim();
+      const seconds = recSeconds || (Date.now() - recStart) / 1000;
+      // speaking speed is only meaningful when every word in the box was spoken
+      if (beforeSource === 'text') { answerSource = 'text'; audioDuration = null; }
+      else { answerSource = 'audio'; audioDuration = (beforeDuration || 0) + seconds; }
       note(esc(failed ? failed + ' ' : '') + 'Transcript ready. Fix any mistakes, then press Submit answer.', 'info');
     };
     recStart = Date.now(); recSeconds = 0;
