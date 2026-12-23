@@ -10,6 +10,8 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from .textutil import local_time
+
 PURPLE = colors.HexColor("#8667F5")
 
 
@@ -29,7 +31,7 @@ def build_pdf(interview: dict, turns: list[dict], user_name: str) -> bytes:
     rep = interview.get("report") or {}
     avg = rep.get("averages", {})
     story = [Paragraph("InterviewIQ Interview Report", h1),
-             p(f"{user_name} | {interview['role']} | {interview['difficulty']} | {(interview.get('completed_at') or '')[:16]}", small),
+             p(f"{user_name} | {interview['role']} | {interview['difficulty']} | {local_time(interview.get('completed_at'))}", small),
              p(f"Evaluation engine: {rep.get('engine', 'heuristic')}. Scores are 0-100 and computed from the candidate's recorded answers.", small), Spacer(1, 6)]
     t = Table([["Overall", "Technical", "Communication", "Relevance", "Answer quality"],
                [f"{avg.get(k, 0):.0f}" for k in ("overall", "technical", "communication", "relevance", "quality")]], hAlign="LEFT")
