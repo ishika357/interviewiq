@@ -8,6 +8,7 @@ pypdf>=4.0
 reportlab>=4.0
 pytest>=8.0
 gunicorn>=22
+psycopg[binary]>=3.2
 
 # Optional upgrades (the app detects them automatically and says which mode it is in)
 # openai-whisper>=20231117         # speech-to-text (or: faster-whisper)
