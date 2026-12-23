@@ -15,6 +15,9 @@
   let stream = null, recorder = null, chunks = [], recStart = 0, recSeconds = 0, audioBlob = null;
   let audioCtx = null, raf = 0, timerBase = 0, timerStart = Date.now();
   let busy = false, audioDuration = null, answerSource = 'text';
+  // Without Whisper on the server, use the browser's own speech recognition (works best in Chrome).
+  const SR = !WHISPER && (window.SpeechRecognition || window.webkitSpeechRecognition);
+  let rec = null, listening = false, booted = false;
 
   /* ---------- helpers ---------- */
   const fmt = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(Math.floor(s % 60)).padStart(2, '0');
@@ -54,7 +57,7 @@
       (function tick() { an.getByteTimeDomainData(buf); let m = 0; for (const b of buf) m = Math.max(m, Math.abs(b - 128)); $('lvl').style.width = Math.min(100, m * 2.2) + '%'; raf = requestAnimationFrame(tick); })();
     } catch (e) { /* optional */ }
   }
-  const canRecord = () => !!(stream && stream.getAudioTracks().some(t => t.readyState === 'live') && window.MediaRecorder);
+  const canRecord = () => SR ? booted : !!(stream && stream.getAudioTracks().some(t => t.readyState === 'live') && window.MediaRecorder);
 
   /* ---------- state ---------- */
   async function load() {
@@ -97,7 +100,7 @@
     kc.hidden = !kinds[c.kind]; kc.textContent = kinds[c.kind] || '';
     el.q.textContent = c.question;
     resetAnswerUI();
-    if (!canRecord()) note(WHISPER ? 'Voice recording is unavailable (check microphone permission). You can type your answer.' : 'Voice transcription is not installed on this server. Type your answer below.', 'info');
+    if (!canRecord() && !SR) note(WHISPER ? 'Voice recording is unavailable (check microphone permission). You can type your answer.' : 'Voice transcription is not installed on this server. Type your answer below.', 'info');
   }
 
   /* ---------- recording ---------- */
@@ -105,8 +108,47 @@
     for (const m of ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']) if (MediaRecorder.isTypeSupported?.(m)) return m;
     return '';
   }
+  function recordingUI() {
+    el.start.hidden = true; el.stop.hidden = false; el.submit.disabled = true; el.skip.disabled = true; el.ans.disabled = true;
+    $('recDot').className = 'dot rec'; $('recTxt').textContent = 'Recording'; $('recInd').classList.add('on');
+    note('Recording... speak clearly, then press Stop.', 'info');
+  }
+
+  /* ---------- browser speech recognition (no server model needed) ---------- */
+  function listen() {
+    const before = el.ans.value;
+    let finalText = '', liveText = '', failed = '';
+    rec = new SR();
+    rec.lang = 'en-IN'; rec.continuous = true; rec.interimResults = true;
+    let session = '';
+    const heard = () => (finalText + ' ' + session).replace(/\s+/g, ' ').trim();
+    rec.onresult = e => {
+      session = Array.from(e.results).map(r => r[0].transcript).join(' ');
+      liveText = heard(); el.ans.value = liveText;
+    };
+    rec.onerror = e => {
+      if (e.error === 'no-speech') return;            // silence: onend restarts
+      failed = e.error === 'not-allowed' ? 'Microphone permission is blocked. Allow it in the address bar.'
+        : e.error === 'network' ? 'The speech service could not be reached.'
+        : 'Voice recognition is not working in this browser. Try Google Chrome.';
+      listening = false;
+    };
+    rec.onend = () => {
+      finalText = heard(); session = '';
+      if (listening) { try { rec.start(); return; } catch (e) { listening = false; } } // Chrome stops after a pause
+      rec = null; stopUI(); lock(false);
+      if (!liveText) { el.ans.value = before; note(esc(failed || 'No speech was detected.') + ' Try again or type your answer.', 'err'); return; }
+      el.ans.value = liveText; answerSource = 'audio'; audioDuration = recSeconds || (Date.now() - recStart) / 1000;
+      note(esc(failed ? failed + ' ' : '') + 'Transcript ready. Fix any mistakes, then press Submit answer.', 'info');
+    };
+    recStart = Date.now(); recSeconds = 0;
+    try { rec.start(); } catch (e) { rec = null; note('Could not start recording. Type your answer instead.', 'err'); return; }
+    listening = true; recordingUI();
+  }
+
   el.start.onclick = () => {
     if (busy || !canRecord()) return;
+    if (SR) { listen(); return; }
     try {
       const audioOnly = new MediaStream(stream.getAudioTracks());
       const mime = pickMime();
@@ -118,12 +160,13 @@
     recorder.onstop = onRecorded;
     recorder.start(1000);
     recStart = Date.now();
-    el.start.hidden = true; el.stop.hidden = false; el.submit.disabled = true; el.skip.disabled = true; el.ans.disabled = true;
-    $('recDot').className = 'dot rec'; $('recTxt').textContent = 'Recording'; $('recInd').classList.add('on');
-    note('Recording... speak clearly, then press Stop.', 'info');
+    recordingUI();
   };
   function stopUI() { el.start.hidden = false; el.stop.hidden = true; $('recDot').className = 'dot'; $('recTxt').textContent = 'Not recording'; $('recInd').classList.remove('on'); }
-  el.stop.onclick = () => { if (recorder && recorder.state !== 'inactive') { recSeconds = (Date.now() - recStart) / 1000; recorder.stop(); } };
+  el.stop.onclick = () => {
+    if (rec) { listening = false; recSeconds = (Date.now() - recStart) / 1000; rec.stop(); return; }
+    if (recorder && recorder.state !== 'inactive') { recSeconds = (Date.now() - recStart) / 1000; recorder.stop(); }
+  };
 
   async function onRecorded() {
     stopUI();
@@ -196,13 +239,19 @@
   function showStages(stages, dup) {
     if (!stages.length) return;
     $('procSpin').hidden = true; $('procTitle').textContent = dup ? 'Already saved' : 'Done';
+    if (SR) stages.forEach(s => { if (s.name === 'Audio transcription' && s.status === 'done') s.detail = 'Browser speech recognition'; });
     $('stages').innerHTML = stages.map(s => `<div class="stage"><span class="tick ${s.status === 'skipped' ? 'skip' : ''}">${s.status === 'skipped' ? '-' : '&#10003;'}</span>
       <span>${esc(s.name)}${s.detail ? `<div class="small muted">${esc(s.detail)}</div>` : ''}</span><span class="ms">${s.status === 'skipped' ? 'not needed' : (s.ms != null ? s.ms + ' ms' : 'done')}</span></div>`).join('');
   }
   function hideProcessing() { $('processing').hidden = true; }
 
-  window.addEventListener('beforeunload', e => { if (recorder && recorder.state === 'recording') { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', e => { if (listening || (recorder && recorder.state === 'recording')) { e.preventDefault(); e.returnValue = ''; } });
   window.addEventListener('pagehide', () => { cancelAnimationFrame(raf); if (stream) stream.getTracks().forEach(t => t.stop()); });
 
-  (async function boot() { await Promise.all([initDevices(), load()]); if (S && (S.current || S.done)) render(); })();
+  if (SR) {
+    const p = document.querySelector('aside p.small');
+    if (p) p.textContent = 'The camera is a private preview and is not recorded or analysed. Voice is turned into text by your browser, which may send the audio to its provider (Google in Chrome). This app does not store the audio.';
+  }
+
+  (async function boot() { await Promise.all([initDevices(), load()]); booted = true; if (S && (S.current || S.done)) render(); })();
 })();
