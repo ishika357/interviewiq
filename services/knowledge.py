@@ -5,7 +5,7 @@ import json
 from functools import lru_cache
 from pathlib import Path
 
-DATA = Path(__file__).resolve().parent.parent / "data"
+DATA = Path(__file__).resolve().parent.parent / "docs" / "data"
 
 ROLES = [
     "AI Engineer", "Python Developer", "Data Analyst", "Software Developer",
