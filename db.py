@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from pathlib import Path
 
@@ -73,7 +74,71 @@ CREATE TABLE IF NOT EXISTS coding_submissions (
 """
 
 
-def _connect(path: str) -> sqlite3.Connection:
+# ---------- optional Postgres (used when the database setting is a postgres:// address) ----------
+_NOW = "to_char(now() at time zone 'utc', 'YYYY-MM-DD HH24:MI:SS')"
+
+
+def _is_postgres(path: str) -> bool:
+    return path.startswith(("postgres://", "postgresql://"))
+
+
+def _to_postgres(sql: str) -> str:
+    """The app's queries are written for SQLite; translate the few parts Postgres spells differently."""
+    sql = sql.replace("CAST(strftime('%s','now') - strftime('%s', created_at) AS INTEGER)",
+                      "CAST(EXTRACT(EPOCH FROM ((now() at time zone 'utc') - created_at::timestamp)) AS INTEGER)")
+    if "INSERT OR IGNORE" in sql:
+        sql = sql.replace("INSERT OR IGNORE", "INSERT") + " ON CONFLICT DO NOTHING"
+    return sql.replace("datetime('now')", _NOW).replace("%", "%%").replace("?", "%s")
+
+
+class _Result:
+    def __init__(self, cursor, lastrowid=None):
+        self._cursor, self.lastrowid, self.rowcount = cursor, lastrowid, cursor.rowcount
+
+    def fetchone(self):
+        return self._cursor.fetchone()
+
+    def fetchall(self):
+        return self._cursor.fetchall()
+
+    def __iter__(self):
+        return iter(self._cursor)
+
+
+class _Postgres:
+    """Just enough of the sqlite3.Connection interface for this app."""
+
+    def __init__(self, url: str):
+        import psycopg
+        from psycopg.rows import dict_row
+
+        self._conn = psycopg.connect(url, row_factory=dict_row, prepare_threshold=None, connect_timeout=15)
+
+    def execute(self, sql: str, params=()):
+        needs_id = sql.lstrip().startswith(("INSERT INTO users ", "INSERT INTO interviews "))
+        cursor = self._conn.execute(_to_postgres(sql) + (" RETURNING id" if needs_id else ""), params)
+        return _Result(cursor, cursor.fetchone()["id"] if needs_id else None)
+
+    def executescript(self, script: str):
+        script = script.replace("INTEGER PRIMARY KEY AUTOINCREMENT", "SERIAL PRIMARY KEY").replace(" REAL", " DOUBLE PRECISION")
+        script = re.sub(r"--[^\n]*", "", script).replace("datetime('now')", _NOW)
+        for statement in script.split(";"):
+            if statement.strip():
+                self._conn.execute(statement)
+
+    def commit(self):
+        self._conn.commit()
+
+    def rollback(self):
+        self._conn.rollback()
+
+    def close(self):
+        self._conn.close()
+
+
+def _connect(path: str):
+    if _is_postgres(path):
+        return _Postgres(path)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, timeout=15)
     conn.row_factory = sqlite3.Row
