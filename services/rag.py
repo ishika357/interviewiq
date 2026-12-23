@@ -17,7 +17,7 @@ import numpy as np
 from .textutil import analyzer, sentences
 
 log = logging.getLogger("interviewiq.rag")
-KB_DIR = Path(__file__).resolve().parent.parent / "data" / "knowledge_base"
+KB_DIR = Path(__file__).resolve().parent.parent / "docs" / "data" / "knowledge_base"
 MAX_CHUNK_CHARS = 900
 
 
